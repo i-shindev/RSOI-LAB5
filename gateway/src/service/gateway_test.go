@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 
 	"gateway/src/domain"
 	"gateway/src/service"
+	"lab5/auth"
 )
 
 const username = "Test Max"
@@ -39,7 +41,7 @@ func newFixture() *fixture {
 		retries:  &mockRetryQueue{},
 		car:      car,
 	}
-	f.gateway = service.NewGateway(f.cars, f.rentals, f.payments, f.retries)
+	f.gateway = service.NewGateway(f.cars, f.rentals, f.payments, f.retries, nil)
 	return f
 }
 
@@ -247,6 +249,45 @@ func TestCancelRentalQueuesPaymentCancelUntilServiceIsBack(t *testing.T) {
 	}
 	if status := f.payments.payments[booking.Payment.UID].Status; status != "CANCELED" {
 		t.Fatalf("expected payment CANCELED after retry, got %s", status)
+	}
+}
+
+type tokenSourceFunc func(context.Context) (string, error)
+
+func (f tokenSourceFunc) Token(ctx context.Context) (string, error) { return f(ctx) }
+
+func TestPaymentCompensationRetriesWithServiceToken(t *testing.T) {
+	f := newFixture()
+	var tokenRequests int
+	tokens := tokenSourceFunc(func(context.Context) (string, error) {
+		tokenRequests++
+		if tokenRequests == 1 {
+			return "", domain.ErrServiceUnavailable
+		}
+		return "service-token", nil
+	})
+	f.gateway = service.NewGateway(f.cars, f.rentals, f.payments, f.retries, tokens)
+	booking := f.book(t)
+	f.payments.unavailable = true
+	ctx := auth.WithBearerToken(context.Background(), "user-token")
+	if err := f.gateway.CancelRental(ctx, username, booking.Rental.UID); err != nil {
+		t.Fatal(err)
+	}
+	if tokenRequests != 0 || len(f.retries.jobs) != 1 {
+		t.Fatal("initial attempt must queue the failed operation without requesting a service token")
+	}
+
+	f.payments.unavailable = false
+	f.retries.runAll()
+	if len(f.retries.jobs) != 1 || !slices.Equal(f.payments.cancelTokens, []string{"user-token"}) {
+		t.Fatal("Auth0 outage must requeue the operation without sending it to Payment Service")
+	}
+	f.retries.runAll()
+	if len(f.retries.jobs) != 0 || !slices.Equal(f.payments.cancelTokens, []string{"user-token", "service-token"}) {
+		t.Fatal("the queued operation must use the service token")
+	}
+	if status := f.payments.payments[booking.Payment.UID].Status; status != "CANCELED" {
+		t.Fatalf("payment status = %s, want CANCELED", status)
 	}
 }
 

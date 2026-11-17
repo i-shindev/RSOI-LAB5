@@ -32,6 +32,18 @@ func WithBearerToken(ctx context.Context, token string) context.Context {
 }
 
 func (v *Verifier) ProtectAPI(next http.Handler) http.Handler {
+	return v.protectAPI(next, nil)
+}
+
+// ProtectAPIWithCompensation permits the configured service client on one registered route.
+func (v *Verifier) ProtectAPIWithCompensation(mux *http.ServeMux, route string) http.Handler {
+	return v.protectAPI(mux, func(r *http.Request) bool {
+		_, matched := mux.Handler(r)
+		return matched == route
+	})
+}
+
+func (v *Verifier) protectAPI(next http.Handler, allowsCompensation func(*http.Request) bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		if !strings.HasPrefix(path, "/api/") || path == "/api/v1/authorize" || path == "/api/v1/callback" {
@@ -49,13 +61,18 @@ func (v *Verifier) ProtectAPI(next http.Handler) http.Handler {
 			WriteUnauthorized(w)
 			return
 		}
-		subject, err := v.userSubject(parts[1])
+		claims, err := v.verify(parts[1])
 		if err != nil {
 			WriteUnauthorized(w)
 			return
 		}
+		if claims.isMachine() && (allowsCompensation == nil ||
+			!claims.permitsCompensation(v.compensationClientID) || !allowsCompensation(r)) {
+			WriteUnauthorized(w)
+			return
+		}
 
-		ctx := context.WithValue(r.Context(), identityKey{}, identity{subject: subject, token: parts[1]})
+		ctx := context.WithValue(r.Context(), identityKey{}, identity{subject: claims.Subject, token: parts[1]})
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

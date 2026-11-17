@@ -72,6 +72,43 @@ docker compose up --build --wait
 с `serviceUrl=http://localhost:8080`. Владелец новых аренд хранится в поле `username` как `sub` из токена.
 При переносе данных ЛР4 потребуется сопоставить старые имена владельцев с их идентификаторами Auth0.
 
+### Отложенные компенсации Gateway
+
+При обработке запроса Gateway передаёт пользовательский JWT. Если снятие резерва машины или отмена платежа
+отложены из-за недоступности сервиса, Gateway получает отдельный токен через `client_credentials`.
+Токен кешируется в памяти и обновляется перед истечением срока действия. Cars и Payment допускают его только
+на `DELETE /api/v1/cars/{carUid}/reservation` и `DELETE /api/v1/payments/{paymentUid}` соответственно.
+
+1. В Auth0 открыть **Applications → APIs → API лабораторной → Permissions** и добавить `compensate:rental`.
+2. В настройках этого API выбрать **Per-app authorization** для **Client Access**. На вкладке
+   **Application Access** открыть Machine-to-Machine приложение Gateway и выдать ему **Client Access**
+   с разрешением `compensate:rental`.
+3. Перед локальным запуском задать `OIDC_COMPENSATION_CLIENT_ID` и `OIDC_COMPENSATION_CLIENT_SECRET`
+   в дополнение к переменным OIDC из предыдущего раздела. Использовать данные Machine-to-Machine приложения.
+
+```bash
+read -rp 'Client ID приложения Gateway: ' OIDC_COMPENSATION_CLIENT_ID
+read -rsp 'Client Secret приложения Gateway: ' OIDC_COMPENSATION_CLIENT_SECRET
+printf '\n'
+export OIDC_COMPENSATION_CLIENT_ID OIDC_COMPENSATION_CLIENT_SECRET
+docker compose up --build --wait
+```
+
+В Kubernetes Client ID передаётся Gateway, Cars и Payment. Client Secret передаётся только Gateway через
+`secretKeyRef`. При запуске без обоих значений отложенный повтор использует JWT исходного запроса.
+
+После запуска Compose выполнить из корня проекта в Bash:
+
+```bash
+bash scripts/check-payment-retry.sh
+```
+
+Нужны `curl` и `python3`. Скрипт запросит данные клиента `Lab5 Newman` и тестового пользователя, создаст
+одну аренду и временно остановит Payment Service. Успешная отмена возвращает `204`. После восстановления
+сервиса скрипт проверит `payment.status=CANCELED` и запись `retry succeeded` в логах Gateway.
+Скрипт сначала проверяет выдачу сервисного JWT с разрешением `compensate:rental` для настроек запущенного
+Gateway. Для отдельной проверки Auth0 без создания аренды выполнить `bash scripts/check-payment-retry.sh --check-auth0`.
+
 ### Прием задания
 
 1. При получении задания у вас создается fork этого репозитория для вашего пользователя.

@@ -1241,3 +1241,4 @@ buildNumber.properties
 !/rental-service/go.mod
 !/payment-service/go.mod
 !/postgres/scripts/
+!/scripts/

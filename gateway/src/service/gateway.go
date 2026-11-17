@@ -12,18 +12,23 @@ import (
 )
 
 type Gateway struct {
-	cars     domain.CarsClient
-	rentals  domain.RentalClient
-	payments domain.PaymentClient
-	rq       RetryScheduler
+	cars               domain.CarsClient
+	rentals            domain.RentalClient
+	payments           domain.PaymentClient
+	rq                 RetryScheduler
+	compensationTokens CompensationTokenSource
 }
 
 type RetryScheduler interface {
 	ScheduleRetry(name string, work func(ctx context.Context) error)
 }
 
-func NewGateway(cars domain.CarsClient, rentals domain.RentalClient, payments domain.PaymentClient, retry_queue RetryScheduler) *Gateway {
-	return &Gateway{cars: cars, rentals: rentals, payments: payments, rq: retry_queue}
+type CompensationTokenSource interface {
+	Token(ctx context.Context) (string, error)
+}
+
+func NewGateway(cars domain.CarsClient, rentals domain.RentalClient, payments domain.PaymentClient, retries RetryScheduler, tokens CompensationTokenSource) *Gateway {
+	return &Gateway{cars: cars, rentals: rentals, payments: payments, rq: retries, compensationTokens: tokens}
 }
 
 func (g *Gateway) ListCars(ctx context.Context, query domain.ListCarsQuery) (domain.CarsPage, error) {
@@ -177,16 +182,38 @@ func (g *Gateway) openRental(ctx context.Context, username string, uid uuid.UUID
 	}
 }
 func (g *Gateway) runOrRetry(ctx context.Context, action string, step func(context.Context) error) {
-	token := auth.BearerToken(ctx)
+	err := step(context.WithoutCancel(ctx))
+	if err == nil {
+		return
+	}
+	if !errors.Is(err, domain.ErrServiceUnavailable) &&
+		!(g.compensationTokens != nil && errors.Is(err, domain.ErrUnauthorized)) {
+		slog.Error("step failed", "action", action, "error", err)
+		return
+	}
+	var userToken string
+	if g.compensationTokens == nil {
+		userToken = auth.BearerToken(ctx)
+	}
+
 	var job func(context.Context) error
 	job = func(ctx context.Context) error {
-		err := step(auth.WithBearerToken(ctx, token))
-		if errors.Is(err, domain.ErrServiceUnavailable) {
+		err := g.retryCompensation(ctx, userToken, step)
+		if errors.Is(err, domain.ErrServiceUnavailable) && ctx.Err() == nil {
 			g.rq.ScheduleRetry(action, job)
 		}
 		return err
 	}
-	if err := job(context.WithoutCancel(ctx)); err != nil && !errors.Is(err, domain.ErrServiceUnavailable) {
-		slog.Error("step failed", "action", action, "error", err)
+	g.rq.ScheduleRetry(action, job)
+}
+
+func (g *Gateway) retryCompensation(ctx context.Context, token string, step func(context.Context) error) error {
+	if g.compensationTokens != nil {
+		var err error
+		token, err = g.compensationTokens.Token(ctx)
+		if err != nil {
+			return err
+		}
 	}
+	return step(auth.WithBearerToken(ctx, token))
 }

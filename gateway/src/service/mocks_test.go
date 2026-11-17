@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 
 	"gateway/src/domain"
+	"lab5/auth"
 )
 
 var errUnavailable = domain.NewError(domain.ErrServiceUnavailable, "service is unavailable")
@@ -136,8 +137,9 @@ func (m *mockRentals) setStatus(uid uuid.UUID, status string) error {
 }
 
 type mockPayments struct {
-	payments    map[uuid.UUID]domain.Payment
-	unavailable bool
+	payments     map[uuid.UUID]domain.Payment
+	unavailable  bool
+	cancelTokens []string
 }
 
 func (m *mockPayments) Create(_ context.Context, price int) (domain.Payment, error) {
@@ -160,7 +162,8 @@ func (m *mockPayments) Get(_ context.Context, uid uuid.UUID) (domain.Payment, er
 	return payment, nil
 }
 
-func (m *mockPayments) Cancel(_ context.Context, uid uuid.UUID) error {
+func (m *mockPayments) Cancel(ctx context.Context, uid uuid.UUID) error {
+	m.cancelTokens = append(m.cancelTokens, auth.BearerToken(ctx))
 	if m.unavailable {
 		return errUnavailable
 	}

@@ -106,6 +106,57 @@ func TestProtectAPI(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("only the configured client can compensate on the selected route", func(t *testing.T) {
+		const clientID = "compensation-client"
+		const allowedRoute = "DELETE /api/v1/payments/{id}"
+		const paymentPath = "/api/v1/payments/payment-id"
+		verifier.compensationClientID = clientID
+		mux := http.NewServeMux()
+		accepted := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }
+		mux.HandleFunc(allowedRoute, accepted)
+		mux.HandleFunc("GET /api/v1/payments/{id}", accepted)
+		mux.HandleFunc("DELETE /api/v1/rentals/{id}", accepted)
+		handler := verifier.ProtectAPIWithCompensation(mux, allowedRoute)
+		machineToken := func(change func(*accessClaims)) string {
+			return withClaims(func(c *accessClaims) {
+				c.Subject = clientID + "@clients"
+				c.GrantType = "client-credentials"
+				c.AuthorizedParty = clientID
+				c.Scope = CompensationScope
+				if change != nil {
+					change(c)
+				}
+			})
+		}
+		machineHeader := machineToken(nil)
+		rfcHeader := machineToken(func(c *accessClaims) {
+			c.GrantType, c.AuthorizedParty, c.ClientID = "", "", clientID
+		})
+		for _, tc := range []struct {
+			name, method, path, header string
+			want                       int
+		}{
+			{"compensation", http.MethodDelete, paymentPath, machineHeader, http.StatusNoContent},
+			{"RFC 9068 compensation", http.MethodDelete, paymentPath, rfcHeader, http.StatusNoContent},
+			{"user compensation", http.MethodDelete, paymentPath, validHeader, http.StatusNoContent},
+			{"other method", http.MethodGet, paymentPath, machineHeader, http.StatusUnauthorized},
+			{"other route", http.MethodDelete, "/api/v1/rentals/rental-id", machineHeader, http.StatusUnauthorized},
+			{"missing scope", http.MethodDelete, paymentPath, machineToken(func(c *accessClaims) { c.Scope = "other:scope" }), http.StatusUnauthorized},
+			{"different subject", http.MethodDelete, paymentPath, machineToken(func(c *accessClaims) { c.Subject = "another-client@clients" }), http.StatusUnauthorized},
+			{"different client", http.MethodDelete, paymentPath, machineToken(func(c *accessClaims) { c.AuthorizedParty = "another-client" }), http.StatusUnauthorized},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				req := httptest.NewRequest(tc.method, tc.path, nil)
+				req.Header.Set("Authorization", tc.header)
+				res := httptest.NewRecorder()
+				handler.ServeHTTP(res, req)
+				if res.Code != tc.want {
+					t.Errorf("status = %d, want %d", res.Code, tc.want)
+				}
+			})
+		}
+	})
 }
 
 func TestProtectAPIExemptions(t *testing.T) {

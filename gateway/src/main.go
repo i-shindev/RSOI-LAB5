@@ -36,6 +36,17 @@ func run() error {
 		return err
 	}
 
+	var compensationTokens service.CompensationTokenSource
+	if cfg.CompensationClientID != "" {
+		compensationTokens, err = clients.NewCompensationTokens(
+			os.Getenv("OIDC_ISSUER"), os.Getenv("OIDC_AUDIENCE"),
+			cfg.CompensationClientID, cfg.CompensationClientSecret, cfg.RequestTimeout,
+		)
+		if err != nil {
+			return err
+		}
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	rq := service.NewRetryQueue(time.Second)
@@ -44,6 +55,7 @@ func run() error {
 		clients.NewRentalClient(cfg.RentalServiceURL, cfg.RequestTimeout),
 		clients.NewPaymentClient(cfg.PaymentServiceURL, cfg.RequestTimeout),
 		rq,
+		compensationTokens,
 	)
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,

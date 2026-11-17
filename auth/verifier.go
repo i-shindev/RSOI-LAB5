@@ -8,24 +8,36 @@ import (
 	"fmt"
 	"math/big"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
 type Verifier struct {
-	parser *jwt.Parser
-	keys   map[string]*rsa.PublicKey
+	parser               *jwt.Parser
+	keys                 map[string]*rsa.PublicKey
+	compensationClientID string
 }
+
+const CompensationScope = "compensate:rental"
 
 type accessClaims struct {
 	jwt.RegisteredClaims
-	GrantType      string `json:"gty"`
-	SubjectProfile string `json:"sub_profile"`
+	GrantType       string `json:"gty"`
+	SubjectProfile  string `json:"sub_profile"`
+	AuthorizedParty string `json:"azp"`
+	ClientID        string `json:"client_id"`
+	Scope           string `json:"scope"`
 }
 
 func Load() (*Verifier, error) {
-	return newVerifier(os.Getenv("OIDC_ISSUER"), os.Getenv("OIDC_AUDIENCE"), os.Getenv("OIDC_JWKS"))
+	verifier, err := newVerifier(os.Getenv("OIDC_ISSUER"), os.Getenv("OIDC_AUDIENCE"), os.Getenv("OIDC_JWKS"))
+	if err != nil {
+		return nil, err
+	}
+	verifier.compensationClientID = os.Getenv("OIDC_COMPENSATION_CLIENT_ID")
+	return verifier, nil
 }
 
 func newVerifier(issuer, audience, jwks string) (*Verifier, error) {
@@ -47,19 +59,26 @@ func newVerifier(issuer, audience, jwks string) (*Verifier, error) {
 	}, nil
 }
 
-func (v *Verifier) userSubject(rawToken string) (string, error) {
+func (v *Verifier) verify(rawToken string) (accessClaims, error) {
 	var claims accessClaims
 	if _, err := v.parser.ParseWithClaims(rawToken, &claims, v.signingKey); err != nil {
-		return "", err
+		return accessClaims{}, err
 	}
 	if strings.TrimSpace(claims.Subject) == "" {
-		return "", errors.New("token subject is missing")
+		return accessClaims{}, errors.New("token subject is missing")
 	}
-	if claims.GrantType == "client-credentials" || strings.HasSuffix(claims.Subject, "@clients") ||
-		(claims.SubjectProfile != "" && claims.SubjectProfile != "user") {
-		return "", errors.New("a user access token is required")
-	}
-	return claims.Subject, nil
+	return claims, nil
+}
+
+func (c accessClaims) isMachine() bool {
+	return c.GrantType == "client-credentials" || strings.HasSuffix(c.Subject, "@clients") ||
+		(c.SubjectProfile != "" && c.SubjectProfile != "user")
+}
+
+func (c accessClaims) permitsCompensation(clientID string) bool {
+	return clientID != "" && c.Subject == clientID+"@clients" &&
+		(c.AuthorizedParty == clientID || c.ClientID == clientID) &&
+		slices.Contains(strings.Fields(c.Scope), CompensationScope)
 }
 
 func (v *Verifier) signingKey(token *jwt.Token) (any, error) {

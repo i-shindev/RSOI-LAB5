@@ -37,6 +37,7 @@ services:
     restart: on-failure
     environment:
       <<: *oidc
+      OIDC_COMPENSATION_CLIENT_ID: ${OIDC_COMPENSATION_CLIENT_ID:-}
       DATABASE_URL: postgres://program:test@postgres:5432/payments
     ports:
       - "8050:8050"
@@ -73,6 +74,7 @@ services:
     restart: on-failure
     environment:
       <<: *oidc
+      OIDC_COMPENSATION_CLIENT_ID: ${OIDC_COMPENSATION_CLIENT_ID:-}
       DATABASE_URL: postgres://program:test@postgres:5432/cars
     ports:
       - "8070:8070"
@@ -91,6 +93,8 @@ services:
     restart: on-failure
     environment:
       <<: *oidc
+      OIDC_COMPENSATION_CLIENT_ID: ${OIDC_COMPENSATION_CLIENT_ID:-}
+      OIDC_COMPENSATION_CLIENT_SECRET: ${OIDC_COMPENSATION_CLIENT_SECRET:-}
       CARS_SERVICE_URL: http://cars-service:8070
       RENTAL_SERVICE_URL: http://rental-service:8060
       PAYMENT_SERVICE_URL: http://payment-service:8050
