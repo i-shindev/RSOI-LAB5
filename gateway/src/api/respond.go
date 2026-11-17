@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"gateway/src/domain"
+	"lab5/auth"
 )
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
@@ -35,6 +36,8 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.As(err, &validation):
 		writeValidationError(w, "Validation failed", validation.Fields)
+	case errors.Is(err, domain.ErrUnauthorized):
+		auth.WriteUnauthorized(w)
 	case errors.Is(err, domain.ErrNotFound):
 		writeJSON(w, http.StatusNotFound, errorResponse{Message: message})
 	case errors.Is(err, domain.ErrConflict):

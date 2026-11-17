@@ -7,6 +7,7 @@ import (
 )
 
 var (
+	ErrUnauthorized       = errors.New("unauthorized")
 	ErrNotFound           = errors.New("not found")
 	ErrConflict           = errors.New("conflict")
 	ErrServiceUnavailable = errors.New("service unavailable")

@@ -56,9 +56,9 @@ type createRentalDTO struct {
 	DateTo     string    `json:"dateTo"`
 }
 
-func (c *RentalClient) List(ctx context.Context, username string) ([]domain.Rental, error) {
+func (c *RentalClient) List(ctx context.Context, _ string) ([]domain.Rental, error) {
 	var dtos []rentalDTO
-	if err := c.do(ctx, request{method: http.MethodGet, path: "/api/v1/rentals", username: username}, &dtos); err != nil {
+	if err := c.do(ctx, request{method: http.MethodGet, path: "/api/v1/rentals"}, &dtos); err != nil {
 		return nil, err
 	}
 	rentals := make([]domain.Rental, 0, len(dtos))
@@ -72,21 +72,20 @@ func (c *RentalClient) List(ctx context.Context, username string) ([]domain.Rent
 	return rentals, nil
 }
 
-func (c *RentalClient) Get(ctx context.Context, username string, uid uuid.UUID) (domain.Rental, error) {
+func (c *RentalClient) Get(ctx context.Context, _ string, uid uuid.UUID) (domain.Rental, error) {
 	var dto rentalDTO
-	req := request{method: http.MethodGet, path: "/api/v1/rentals/" + uid.String(), username: username}
+	req := request{method: http.MethodGet, path: "/api/v1/rentals/" + uid.String()}
 	if err := c.do(ctx, req, &dto); err != nil {
 		return domain.Rental{}, err
 	}
 	return c.convert(dto)
 }
 
-func (c *RentalClient) Create(ctx context.Context, username string, rental domain.NewRental) (domain.Rental, error) {
+func (c *RentalClient) Create(ctx context.Context, _ string, rental domain.NewRental) (domain.Rental, error) {
 	var dto rentalDTO
 	req := request{
-		method:   http.MethodPost,
-		path:     "/api/v1/rentals",
-		username: username,
+		method: http.MethodPost,
+		path:   "/api/v1/rentals",
 		body: createRentalDTO{
 			CarUID:     rental.CarUID,
 			PaymentUID: rental.PaymentUID,
@@ -100,13 +99,13 @@ func (c *RentalClient) Create(ctx context.Context, username string, rental domai
 	return c.convert(dto)
 }
 
-func (c *RentalClient) Finish(ctx context.Context, username string, uid uuid.UUID) error {
-	req := request{method: http.MethodPost, path: "/api/v1/rentals/" + uid.String() + "/finish", username: username}
+func (c *RentalClient) Finish(ctx context.Context, _ string, uid uuid.UUID) error {
+	req := request{method: http.MethodPost, path: "/api/v1/rentals/" + uid.String() + "/finish"}
 	return c.do(ctx, req, nil)
 }
 
-func (c *RentalClient) Cancel(ctx context.Context, username string, uid uuid.UUID) error {
-	req := request{method: http.MethodDelete, path: "/api/v1/rentals/" + uid.String(), username: username}
+func (c *RentalClient) Cancel(ctx context.Context, _ string, uid uuid.UUID) error {
+	req := request{method: http.MethodDelete, path: "/api/v1/rentals/" + uid.String()}
 	return c.do(ctx, req, nil)
 }
 

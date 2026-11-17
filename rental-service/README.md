@@ -3,7 +3,7 @@
 Аренды пользователей. Порт **8060**, база `rentals`, таблица `rental`.
 Хранит только UUID автомобиля и платежа.
 
-Контракт — [spec.json](spec.json). Во всех запросах к `/api/v1/rentals` обязателен заголовок `X-User-Name`.
+Контракт — [spec.json](spec.json). Во всех запросах к `/api/v1/rentals` требуется Bearer-токен. Поле `username` содержит `sub` владельца аренды.
 
 | Метод | Путь | Ответ |
 |---|---|---|
@@ -27,6 +27,8 @@ RentalResponse { rentalUid, username, carUid, paymentUid, dateFrom, dateTo, stat
   статус — 409.
 
 ## Запуск
+
+Настройки OIDC описаны в [общем README](../README.md#запуск-сервисов-с-проверкой-jwt).
 
 | Переменная | По умолчанию |
 |---|---|

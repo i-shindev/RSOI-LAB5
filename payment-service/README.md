@@ -2,7 +2,7 @@
 
 Платежи. Порт **8050**, база `payments`, таблица `payment`.
 
-Контракт — [spec.json](spec.json).
+Контракт — [spec.json](spec.json). Для запросов к `/api/**` требуется Bearer-токен.
 
 | Метод | Путь | Ответ |
 |---|---|---|
@@ -21,6 +21,8 @@ PaymentResponse { paymentUid, status: PAID | CANCELED, price }
 - `Location` — HTTP-заголовок ответа `201 Created` с адресом созданного платежа,
   например `Location: /api/v1/payments/f0ca3bcb-98a4-40c0-8163-1a6b6f40e536`.
 ## Запуск
+
+Настройки OIDC описаны в [общем README](../README.md#запуск-сервисов-с-проверкой-jwt).
 
 | Переменная | По умолчанию |
 |---|---|

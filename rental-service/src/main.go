@@ -12,6 +12,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"lab5/auth"
+
 	"rental-service/src/api"
 	"rental-service/src/config"
 	"rental-service/src/repository"
@@ -31,6 +33,11 @@ func run() error {
 		return err
 	}
 
+	verifier, err := auth.Load()
+	if err != nil {
+		return err
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -46,7 +53,7 @@ func run() error {
 	rentals := service.NewRentalService(repository.NewPgRentalRepository(pool))
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           api.NewRouter(api.NewHandlers(rentals)),
+		Handler:           api.NewRouter(verifier, api.NewHandlers(rentals)),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

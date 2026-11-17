@@ -12,16 +12,14 @@ import (
 	"time"
 
 	"gateway/src/domain"
+	"lab5/auth"
 )
 
-const usernameHeader = "X-User-Name"
-
 type request struct {
-	method   string
-	path     string
-	query    url.Values
-	username string
-	body     any
+	method string
+	path   string
+	query  url.Values
+	body   any
 }
 
 type client struct {
@@ -33,9 +31,14 @@ type client struct {
 
 func newClient(name, baseURL string, timeout time.Duration) client {
 	return client{
-		name:            name,
-		baseURL:         strings.TrimRight(baseURL, "/"),
-		http:            &http.Client{Timeout: timeout},
+		name:    name,
+		baseURL: strings.TrimRight(baseURL, "/"),
+		http: &http.Client{
+			Timeout: timeout,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
 		circuit_breaker: DefaultCircuitBreaker(),
 	}
 }
@@ -65,8 +68,8 @@ func (c client) do(ctx context.Context, req request, out any) error {
 	if req.body != nil {
 		httpRequest.Header.Set("Content-Type", "application/json")
 	}
-	if req.username != "" {
-		httpRequest.Header.Set(usernameHeader, req.username)
+	if token := auth.BearerToken(ctx); token != "" {
+		httpRequest.Header.Set("Authorization", "Bearer "+token)
 	}
 
 	response, err := c.http.Do(httpRequest)
@@ -89,6 +92,8 @@ func (c client) readResponse(response *http.Response, req request, out any) (err
 			return c.unavailable(fmt.Errorf("decode %s %s response: %w", req.method, req.path, err)), false
 		}
 		return nil, true
+	case status == http.StatusUnauthorized:
+		return domain.ErrUnauthorized, true
 	case status == http.StatusBadRequest:
 		return c.validationError(response.Body), true
 	case status == http.StatusNotFound:

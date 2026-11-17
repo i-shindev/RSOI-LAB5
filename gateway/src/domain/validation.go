@@ -2,7 +2,7 @@ package domain
 
 import "strings"
 
-const UsernameField = "X-User-Name"
+const UsernameField = "sub"
 
 func ValidateUsername(username string) error {
 	if strings.TrimSpace(username) == "" {

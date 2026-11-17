@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"gateway/src/domain"
+	"lab5/auth"
 )
 
 type Gateway struct {
@@ -176,9 +177,10 @@ func (g *Gateway) openRental(ctx context.Context, username string, uid uuid.UUID
 	}
 }
 func (g *Gateway) runOrRetry(ctx context.Context, action string, step func(context.Context) error) {
+	token := auth.BearerToken(ctx)
 	var job func(context.Context) error
 	job = func(ctx context.Context) error {
-		err := step(ctx)
+		err := step(auth.WithBearerToken(ctx, token))
 		if errors.Is(err, domain.ErrServiceUnavailable) {
 			g.rq.ScheduleRetry(action, job)
 		}

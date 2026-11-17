@@ -4,16 +4,18 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"lab5/auth"
 )
 
-func NewRouter(h *Handlers) http.Handler {
+func NewRouter(verifier *auth.Verifier, h *Handlers) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /manage/health", h.health)
 	mux.HandleFunc("GET /api/v1/cars", h.listCars)
 	mux.HandleFunc("GET /api/v1/cars/{carUid}", h.getCar)
 	mux.HandleFunc("POST /api/v1/cars/{carUid}/reservation", h.reserveCar)
 	mux.HandleFunc("DELETE /api/v1/cars/{carUid}/reservation", h.releaseCar)
-	return logRequests(mux)
+	return logRequests(verifier.ProtectAPI(mux))
 }
 
 type statusRecorder struct {

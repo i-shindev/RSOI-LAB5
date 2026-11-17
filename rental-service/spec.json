@@ -22,7 +22,8 @@
           "200": {
             "description": "Сервис доступен"
           }
-        }
+        },
+        "security": []
       }
     },
     "/api/v1/rentals": {
@@ -32,17 +33,6 @@
           "Rentals"
         ],
         "operationId": "listRentals",
-        "parameters": [
-          {
-            "name": "X-User-Name",
-            "in": "header",
-            "required": true,
-            "description": "Имя пользователя",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "description": "Аренды пользователя",
@@ -58,7 +48,7 @@
             }
           },
           "400": {
-            "description": "Не передан X-User-Name",
+            "description": "Некорректный запрос",
             "content": {
               "application/json": {
                 "schema": {
@@ -66,6 +56,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       },
@@ -76,17 +69,6 @@
           "Rentals"
         ],
         "operationId": "createRental",
-        "parameters": [
-          {
-            "name": "X-User-Name",
-            "in": "header",
-            "required": true,
-            "description": "Имя пользователя",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -125,6 +107,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -146,15 +131,6 @@
               "type": "string",
               "format": "uuid"
             }
-          },
-          {
-            "name": "X-User-Name",
-            "in": "header",
-            "required": true,
-            "description": "Имя пользователя",
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -169,7 +145,7 @@
             }
           },
           "400": {
-            "description": "Некорректный UUID или не передан X-User-Name",
+            "description": "Некорректный UUID",
             "content": {
               "application/json": {
                 "schema": {
@@ -187,6 +163,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       },
@@ -207,15 +186,6 @@
               "type": "string",
               "format": "uuid"
             }
-          },
-          {
-            "name": "X-User-Name",
-            "in": "header",
-            "required": true,
-            "description": "Имя пользователя",
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -223,7 +193,7 @@
             "description": "Аренда отменена"
           },
           "400": {
-            "description": "Некорректный UUID или не передан X-User-Name",
+            "description": "Некорректный UUID",
             "content": {
               "application/json": {
                 "schema": {
@@ -251,6 +221,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -273,15 +246,6 @@
               "type": "string",
               "format": "uuid"
             }
-          },
-          {
-            "name": "X-User-Name",
-            "in": "header",
-            "required": true,
-            "description": "Имя пользователя",
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -289,7 +253,7 @@
             "description": "Аренда завершена"
           },
           "400": {
-            "description": "Некорректный UUID или не передан X-User-Name",
+            "description": "Некорректный UUID",
             "content": {
               "application/json": {
                 "schema": {
@@ -317,6 +281,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -473,6 +440,30 @@
           }
         }
       }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "Отсутствует или недействителен JWT",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      }
     }
-  }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ]
 }

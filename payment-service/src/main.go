@@ -12,6 +12,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"lab5/auth"
+
 	"payment-service/src/api"
 	"payment-service/src/config"
 	"payment-service/src/repository"
@@ -31,6 +33,11 @@ func run() error {
 		return err
 	}
 
+	verifier, err := auth.Load()
+	if err != nil {
+		return err
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -46,7 +53,7 @@ func run() error {
 	payments := service.NewPaymentService(repository.NewPgPaymentRepository(pool))
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           api.NewRouter(api.NewHandlers(payments)),
+		Handler:           api.NewRouter(verifier, api.NewHandlers(payments)),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

@@ -10,6 +10,8 @@ import (
 	"syscall"
 	"time"
 
+	"lab5/auth"
+
 	"gateway/src/api"
 	"gateway/src/clients"
 	"gateway/src/config"
@@ -29,6 +31,11 @@ func run() error {
 		return err
 	}
 
+	verifier, err := auth.Load()
+	if err != nil {
+		return err
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	rq := service.NewRetryQueue(time.Second)
@@ -40,7 +47,7 @@ func run() error {
 	)
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           api.NewRouter(api.NewHandlers(gateway)),
+		Handler:           api.NewRouter(verifier, api.NewHandlers(gateway)),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

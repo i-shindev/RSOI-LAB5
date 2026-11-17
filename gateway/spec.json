@@ -20,7 +20,8 @@
           "200": {
             "description": "Сервис доступен"
           }
-        }
+        },
+        "security": []
       }
     },
     "/api/v1/cars": {
@@ -69,6 +70,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -78,17 +82,6 @@
         "summary": "Получить информацию о всех арендах пользователя",
         "tags": [
           "Gateway API"
-        ],
-        "parameters": [
-          {
-            "name": "X-User-Name",
-            "in": "header",
-            "description": "Имя пользователя",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
         ],
         "responses": {
           "200": {
@@ -103,6 +96,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       },
@@ -110,17 +106,6 @@
         "summary": "Забронировать автомобиль",
         "tags": [
           "Gateway API"
-        ],
-        "parameters": [
-          {
-            "name": "X-User-Name",
-            "in": "header",
-            "description": "Имя пользователя",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
         ],
         "requestBody": {
           "content": {
@@ -151,6 +136,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -170,15 +158,6 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
-          },
-          {
-            "name": "X-User-Name",
-            "in": "header",
-            "description": "Имя пользователя",
-            "required": true,
-            "schema": {
-              "type": "string"
             }
           }
         ],
@@ -202,6 +181,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       },
@@ -220,15 +202,6 @@
               "type": "string",
               "format": "uuid"
             }
-          },
-          {
-            "name": "X-User-Name",
-            "in": "header",
-            "description": "Имя пользователя",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -244,6 +217,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -264,15 +240,6 @@
               "type": "string",
               "format": "uuid"
             }
-          },
-          {
-            "name": "X-User-Name",
-            "in": "header",
-            "description": "Имя пользователя",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -288,6 +255,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -607,6 +577,30 @@
           }
         }
       }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "Отсутствует или недействителен JWT",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      }
     }
-  }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ]
 }

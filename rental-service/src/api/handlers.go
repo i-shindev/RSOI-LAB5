@@ -7,11 +7,11 @@ import (
 
 	"github.com/google/uuid"
 
+	"lab5/auth"
+
 	"rental-service/src/domain"
 	"rental-service/src/service"
 )
-
-const usernameHeader = "X-User-Name"
 
 type Handlers struct {
 	rentals *service.RentalService
@@ -26,7 +26,7 @@ func (h *Handlers) health(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (h *Handlers) listRentals(w http.ResponseWriter, r *http.Request) {
-	rentals, err := h.rentals.List(r.Context(), r.Header.Get(usernameHeader))
+	rentals, err := h.rentals.List(r.Context(), auth.Subject(r.Context()))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -45,7 +45,7 @@ func (h *Handlers) createRental(w http.ResponseWriter, r *http.Request) {
 		writeValidationError(w, "Validation failed", fields)
 		return
 	}
-	rental, err := h.rentals.Create(r.Context(), r.Header.Get(usernameHeader), input)
+	rental, err := h.rentals.Create(r.Context(), auth.Subject(r.Context()), input)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -59,7 +59,7 @@ func (h *Handlers) getRental(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rental, err := h.rentals.Get(r.Context(), r.Header.Get(usernameHeader), uid)
+	rental, err := h.rentals.Get(r.Context(), auth.Subject(r.Context()), uid)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -72,7 +72,7 @@ func (h *Handlers) finishRental(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.rentals.Finish(r.Context(), r.Header.Get(usernameHeader), uid); err != nil {
+	if err := h.rentals.Finish(r.Context(), auth.Subject(r.Context()), uid); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -84,7 +84,7 @@ func (h *Handlers) cancelRental(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.rentals.Cancel(r.Context(), r.Header.Get(usernameHeader), uid); err != nil {
+	if err := h.rentals.Cancel(r.Context(), auth.Subject(r.Context()), uid); err != nil {
 		writeError(w, r, err)
 		return
 	}

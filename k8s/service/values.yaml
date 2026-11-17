@@ -5,6 +5,7 @@ image:
   pullPolicy: Always
 port: 8080
 env: []
+oidcConfigMap: ""
 ingress:
   enabled: false
   className: ""

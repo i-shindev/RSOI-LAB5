@@ -9,11 +9,11 @@ import (
 
 	"github.com/google/uuid"
 
+	"lab5/auth"
+
 	"gateway/src/domain"
 	"gateway/src/service"
 )
-
-const usernameHeader = "X-User-Name"
 
 type Handlers struct {
 	gateway *service.Gateway
@@ -42,7 +42,7 @@ func (h *Handlers) listCars(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handlers) listRentals(w http.ResponseWriter, r *http.Request) {
-	rentals, err := h.gateway.ListRentals(r.Context(), r.Header.Get(usernameHeader))
+	rentals, err := h.gateway.ListRentals(r.Context(), auth.Subject(r.Context()))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -55,7 +55,7 @@ func (h *Handlers) getRental(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rental, err := h.gateway.GetRental(r.Context(), r.Header.Get(usernameHeader), uid)
+	rental, err := h.gateway.GetRental(r.Context(), auth.Subject(r.Context()), uid)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -74,7 +74,7 @@ func (h *Handlers) bookCar(w http.ResponseWriter, r *http.Request) {
 		writeValidationError(w, "Validation failed", fields)
 		return
 	}
-	booking, err := h.gateway.BookCar(r.Context(), r.Header.Get(usernameHeader), input)
+	booking, err := h.gateway.BookCar(r.Context(), auth.Subject(r.Context()), input)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -87,7 +87,7 @@ func (h *Handlers) finishRental(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.gateway.FinishRental(r.Context(), r.Header.Get(usernameHeader), uid); err != nil {
+	if err := h.gateway.FinishRental(r.Context(), auth.Subject(r.Context()), uid); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -99,7 +99,7 @@ func (h *Handlers) cancelRental(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.gateway.CancelRental(r.Context(), r.Header.Get(usernameHeader), uid); err != nil {
+	if err := h.gateway.CancelRental(r.Context(), auth.Subject(r.Context()), uid); err != nil {
 		writeError(w, r, err)
 		return
 	}

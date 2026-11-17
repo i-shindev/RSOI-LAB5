@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	UsernameField     = "X-User-Name"
+	UsernameField     = "sub"
 	MaxUsernameLength = 80
 )
 

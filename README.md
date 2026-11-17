@@ -43,6 +43,35 @@
 3. Из Well-Known metadata можно получить Issuer URI и JWKs URI.
 4. Для реализации OAuth2 можно использовать сторонние библиотеки.
 
+### Запуск сервисов с проверкой JWT
+
+Перед запуском передать всем четырём сервисам одну и ту же конфигурацию.
+
+| Переменная | Значение |
+| --- | --- |
+| `OIDC_ISSUER` | Точное значение `issuer` из OIDC-метаданных, включая завершающий `/` |
+| `OIDC_AUDIENCE` | Identifier API из Auth0 |
+| `OIDC_JWKS` | JSON, полученный по `jwks_uri` из метаданных |
+
+Пример запуска с Docker Compose из PowerShell. Для `$auth0Url` и `$env:OIDC_AUDIENCE` подставить свои значения.
+
+```powershell
+$auth0Url = 'https://<Domain>'
+$oidc = Invoke-RestMethod "$auth0Url/.well-known/openid-configuration"
+$env:OIDC_ISSUER = $oidc.issuer
+$env:OIDC_AUDIENCE = 'https://rsoi-lab5.example'
+$env:OIDC_JWKS = (Invoke-WebRequest $oidc.jwks_uri).Content
+docker compose up --build --wait
+```
+
+В Kubernetes передать имя ConfigMap с этими переменными через `oidcConfigMap` для каждого релиза.
+После ротации ключей подписи обновить JWKS и перезапустить сервисы, чтобы они прочитали новые ключи.
+
+`GET /manage/health` отвечает без токена. Запрос `GET /api/v1/cars` без Bearer-токена должен вернуть `401`,
+а с действующим пользовательским `access_token` — `200`. Для полного прогона использовать коллекцию `v3`
+с `serviceUrl=http://localhost:8080`. Владелец новых аренд хранится в поле `username` как `sub` из токена.
+При переносе данных ЛР4 потребуется сопоставить старые имена владельцев с их идентификаторами Auth0.
+
 ### Прием задания
 
 1. При получении задания у вас создается fork этого репозитория для вашего пользователя.

@@ -4,6 +4,14 @@ x-service-healthcheck: &service-healthcheck
   retries: 12
   start_period: 5s
 
+x-oidc: &oidc
+  OIDC_ISSUER: ${OIDC_ISSUER:-}
+  OIDC_AUDIENCE: ${OIDC_AUDIENCE:-}
+  OIDC_JWKS: ${OIDC_JWKS:-}
+
+x-auth-context: &auth-context
+  auth: ./auth
+
 services:
   postgres:
     image: library/postgres:13
@@ -22,10 +30,13 @@ services:
       <<: *service-healthcheck
 
   payment-service:
-    build: ./payment-service
+    build:
+      context: ./payment-service
+      additional_contexts: *auth-context
     image: kukushenok/rsoi-payment-service:${IMAGE_TAG:-lab5-dev}
     restart: on-failure
     environment:
+      <<: *oidc
       DATABASE_URL: postgres://program:test@postgres:5432/payments
     ports:
       - "8050:8050"
@@ -37,10 +48,13 @@ services:
       <<: *service-healthcheck
 
   rental-service:
-    build: ./rental-service
+    build:
+      context: ./rental-service
+      additional_contexts: *auth-context
     image: kukushenok/rsoi-rental-service:${IMAGE_TAG:-lab5-dev}
     restart: on-failure
     environment:
+      <<: *oidc
       DATABASE_URL: postgres://program:test@postgres:5432/rentals
     ports:
       - "8060:8060"
@@ -52,10 +66,13 @@ services:
       <<: *service-healthcheck
 
   cars-service:
-    build: ./cars-service
+    build:
+      context: ./cars-service
+      additional_contexts: *auth-context
     image: kukushenok/rsoi-cars-service:${IMAGE_TAG:-lab5-dev}
     restart: on-failure
     environment:
+      <<: *oidc
       DATABASE_URL: postgres://program:test@postgres:5432/cars
     ports:
       - "8070:8070"
@@ -67,10 +84,13 @@ services:
       <<: *service-healthcheck
 
   gateway:
-    build: ./gateway
+    build:
+      context: ./gateway
+      additional_contexts: *auth-context
     image: kukushenok/rsoi-gateway:${IMAGE_TAG:-lab5-dev}
     restart: on-failure
     environment:
+      <<: *oidc
       CARS_SERVICE_URL: http://cars-service:8070
       RENTAL_SERVICE_URL: http://rental-service:8060
       PAYMENT_SERVICE_URL: http://payment-service:8050

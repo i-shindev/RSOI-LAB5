@@ -86,7 +86,7 @@ func TestCreateReportsEveryInvalidField(t *testing.T) {
 	for _, field := range validation.Fields {
 		fields = append(fields, field.Field)
 	}
-	if want := []string{"X-User-Name", "carUid", "paymentUid", "dateTo"}; !slices.Equal(fields, want) {
+	if want := []string{"sub", "carUid", "paymentUid", "dateTo"}; !slices.Equal(fields, want) {
 		t.Fatalf("expected errors for %v, got %+v", want, validation.Fields)
 	}
 	if len(repository.rentals) != 0 {

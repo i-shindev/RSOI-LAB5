@@ -21,6 +21,11 @@ spec:
           ports:
             - name: http
               containerPort: {{ .Values.port }}
+          {{- with .Values.oidcConfigMap }}
+          envFrom:
+            - configMapRef:
+                name: {{ . | quote }}
+          {{- end }}
           {{- with .Values.env }}
           env:
             {{- toYaml . | nindent 12 }}

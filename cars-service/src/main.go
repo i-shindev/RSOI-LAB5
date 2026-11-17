@@ -12,6 +12,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"lab5/auth"
+
 	"cars-service/src/api"
 	"cars-service/src/config"
 	"cars-service/src/repository"
@@ -31,6 +33,11 @@ func run() error {
 		return err
 	}
 
+	verifier, err := auth.Load()
+	if err != nil {
+		return err
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -46,7 +53,7 @@ func run() error {
 	cars := service.NewCarService(repository.NewPgCarRepository(pool))
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           api.NewRouter(api.NewHandlers(cars)),
+		Handler:           api.NewRouter(verifier, api.NewHandlers(cars)),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
