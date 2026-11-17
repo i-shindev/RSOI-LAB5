@@ -11,6 +11,12 @@ spec:
   {{- with .Values.ingress.className }}
   ingressClassName: {{ . | quote }}
   {{- end }}
+  {{- with .Values.ingress.tlsSecret }}
+  tls:
+    - hosts:
+        - {{ required "ingress.host is required when ingress.tlsSecret is set" $.Values.ingress.host | quote }}
+      secretName: {{ . | quote }}
+  {{- end }}
   rules:
     - {{- with .Values.ingress.host }}
       host: {{ . | quote }}

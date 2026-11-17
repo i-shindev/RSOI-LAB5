@@ -6,8 +6,12 @@ image:
 port: 8080
 env: []
 oidcConfigMap: ""
+oidcCompensationClientID: ""
+oidcCompensationSecret: ""
+rolloutRevision: ""
 ingress:
   enabled: false
   className: ""
   host: ""
+  tlsSecret: ""
   annotations: {}

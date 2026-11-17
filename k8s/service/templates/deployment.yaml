@@ -13,6 +13,10 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: {{ .Release.Name }}
+      {{- with .Values.rolloutRevision }}
+      annotations:
+        rollout-revision: {{ . | quote }}
+      {{- end }}
     spec:
       containers:
         - name: {{ .Release.Name }}
@@ -26,9 +30,22 @@ spec:
             - configMapRef:
                 name: {{ . | quote }}
           {{- end }}
-          {{- with .Values.env }}
+          {{- if or .Values.env .Values.oidcCompensationClientID .Values.oidcCompensationSecret }}
           env:
+            {{- with .Values.env }}
             {{- toYaml . | nindent 12 }}
+            {{- end }}
+            {{- with .Values.oidcCompensationClientID }}
+            - name: OIDC_COMPENSATION_CLIENT_ID
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.oidcCompensationSecret }}
+            - name: OIDC_COMPENSATION_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . | quote }}
+                  key: client-secret
+            {{- end }}
           {{- end }}
           readinessProbe:
             httpGet:

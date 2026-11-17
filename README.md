@@ -109,6 +109,10 @@ bash scripts/check-payment-retry.sh
 Скрипт сначала проверяет выдачу сервисного JWT с разрешением `compensate:rental` для настроек запущенного
 Gateway. Для отдельной проверки Auth0 без создания аренды выполнить `bash scripts/check-payment-retry.sh --check-auth0`.
 
+### Деплой в Cloud.ru
+
+Настройка namespace, Ingress и секретов GitHub Actions описана в [k8s/CLOUDRU-CI.md](k8s/CLOUDRU-CI.md).
+
 ### Прием задания
 
 1. При получении задания у вас создается fork этого репозитория для вашего пользователя.
