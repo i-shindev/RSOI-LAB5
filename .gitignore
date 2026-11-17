@@ -1234,3 +1234,11 @@ buildNumber.properties
 .mvn/timing.properties
 # https://github.com/takari/maven-wrapper#usage-without-binary-jar
 .mvn/wrapper/maven-wrapper.jar
+# Go modules and PostgreSQL initialization for v3
+!/auth/go.mod
+!/gateway/go.mod
+!/cars-service/go.mod
+!/rental-service/go.mod
+!/payment-service/go.mod
+!/postgres/scripts/
+!/scripts/

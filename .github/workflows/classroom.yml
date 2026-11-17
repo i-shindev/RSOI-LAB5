@@ -1,36 +1,253 @@
 name: GitHub Classroom Workflow
 on:
   push:
-    branches: [ master ]
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
   build:
-    name: Autograding
+    name: Build and unit tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
         with:
-          fetch-depth: 0
+          go-version-file: gateway/go.mod
+          cache-dependency-path: "*/go.sum"
 
-      - uses: docker/setup-buildx-action@v2
+      - name: Build and test Go modules
+        run: |
+          for module in auth gateway cars-service rental-service payment-service; do
+            echo "::group::$module"
+            go -C "$module" vet ./...
+            go -C "$module" build ./...
+            go -C "$module" test ./...
+            echo "::endgroup::"
+          done
 
-      # TODO build, publish to docker hub, deploy to k8s
+  deploy:
+    name: Deploy and test v3
+    needs: build
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    concurrency:
+      group: lab5-cloud-deploy
+      cancel-in-progress: false
+    env:
+      DEPLOY_NAMESPACE: ${{ vars.DEPLOY_NAMESPACE || secrets.DEPLOY_NAMESPACE || 'lab5' }}
+      AUTH0_URL: ${{ vars.AUTH0_URL || secrets.AUTH0_URL }}
+      AUTH0_AUDIENCE: ${{ vars.AUTH0_AUDIENCE || secrets.AUTH0_AUDIENCE }}
+      AUTH0_COMPENSATION_CLIENT_ID: ${{ vars.AUTH0_COMPENSATION_CLIENT_ID || secrets.AUTH0_COMPENSATION_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v4
 
-      - name: Run API Tests
-        uses: matt-ball/newman-action@master
+      - name: Set the Lab 5 Ingress address
+        env:
+          EXTERNAL_IP: ${{ vars.EXTERNAL_IP || secrets.EXTERNAL_IP }}
+        run: |
+          python3 - <<'PY'
+          import ipaddress
+          import os
+          import re
+          from urllib.parse import urlsplit
+
+          external = os.environ.get("EXTERNAL_IP", "").strip()
+          if not external:
+              raise SystemExit("Set EXTERNAL_IP to the Traefik IP or Lab 5 Gateway URL")
+          if "://" not in external:
+              try:
+                  address = ipaddress.ip_address(external)
+              except ValueError:
+                  external = "http://" + external
+              else:
+                  external = f"http://[{address}]" if address.version == 6 else f"http://{address}"
+          url = urlsplit(external)
+          host = url.hostname
+          if (url.scheme not in ("http", "https") or not host or url.username is not None
+                  or url.path not in ("", "/") or url.query or url.fragment):
+              raise SystemExit("EXTERNAL_IP must be an IP or a base http(s) URL")
+          try:
+              address = ipaddress.ip_address(host)
+          except ValueError:
+              address = None
+              if len(host) > 253 or not all(
+                  re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                  for label in host.split(".")
+              ):
+                  raise SystemExit("Invalid Gateway hostname")
+          else:
+              if url.scheme == "https":
+                  raise SystemExit("Use a hostname in EXTERNAL_IP for HTTPS Ingress")
+              host = "lab5.test"
+          port = f":{url.port}" if url.port else ""
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
+              print(f"INGRESS_HOST={host}", file=env_file)
+              print(f"SERVICE_URL={url.scheme}://{host}{port}", file=env_file)
+              if address:
+                  print(f"INGRESS_IP={address}", file=env_file)
+          PY
+
+      - name: Map a bare Traefik IP to the Lab 5 hostname
+        if: env.INGRESS_IP != ''
+        run: printf '%s %s\n' "$INGRESS_IP" "$INGRESS_HOST" | sudo tee -a /etc/hosts >/dev/null
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
         with:
-          collection: <variant>/postman/collection.json
-          environment: <variant>/postman/environment.json
-          delayRequest: 100
-          reporters: '[ "cli" ]'
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - uses: education/autograding@v1
-        id: autograder
-        continue-on-error: true
+      - name: Build and push images
+        timeout-minutes: 10
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: docker compose build --push
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+
+      - uses: azure/setup-kubectl@v4
+        with:
+          version: ${{ vars.KUBECTL_VERSION || 'v1.36.4' }}
+
+      - name: Connect to Cloud.ru
+        env:
+          KUBECONFIG_CONTENT: ${{ secrets.KUBECONFIG }}
+        run: |
+          test -n "$KUBECONFIG_CONTENT" || { echo 'Set the KUBECONFIG secret'; exit 1; }
+          umask 077
+          config="$RUNNER_TEMP/cloudru-kubeconfig.yaml"
+          printf '%s\n' "$KUBECONFIG_CONTENT" > "$config"
+          if [[ "$(kubectl --kubeconfig "$config" config view --minify -o jsonpath='{.users[0].user.exec.command}')" == cloudlogin ]]; then
+            curl --fail --silent --show-error --location --retry 3 \
+              https://github.com/cloud-ru-tech/cloudlogin/releases/latest/download/cloudlogin_Linux_amd64.tar.gz \
+              -o "$RUNNER_TEMP/cloudlogin.tar.gz"
+            tar -xzf "$RUNNER_TEMP/cloudlogin.tar.gz" -C "$RUNNER_TEMP" ./cloudlogin
+            chmod +x "$RUNNER_TEMP/cloudlogin"
+            export PATH="$RUNNER_TEMP:$PATH"
+            echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          fi
+          echo "KUBECONFIG=$config" >> "$GITHUB_ENV"
+          kubectl --kubeconfig "$config" --request-timeout=20s -n "$DEPLOY_NAMESPACE" \
+            get secret postgres-auth database-urls -o name
+
+      - name: Configure Auth0 in Kubernetes
+        env:
+          AUTH0_COMPENSATION_CLIENT_SECRET: ${{ secrets.AUTH0_COMPENSATION_CLIENT_SECRET }}
+        run: |
+          for name in AUTH0_URL AUTH0_AUDIENCE AUTH0_COMPENSATION_CLIENT_ID AUTH0_COMPENSATION_CLIENT_SECRET; do
+            test -n "$(printenv "$name")" || { echo "Set $name in GitHub Actions"; exit 1; }
+          done
+          auth0_url="${AUTH0_URL%/}"
+          metadata=$(curl --fail --silent --show-error --proto '=https' --max-time 15 --retry 3 \
+            "$auth0_url/.well-known/openid-configuration")
+          issuer=$(jq -er '.issuer | strings' <<< "$metadata")
+          jwks_uri=$(jq -er '.jwks_uri | strings' <<< "$metadata")
+          [[ "$issuer" == "$auth0_url/" && "$jwks_uri" == "$auth0_url/"* ]] ||
+            { echo 'Unexpected issuer or JWKS URI in Auth0 metadata'; exit 1; }
+          jwks=$(curl --fail --silent --show-error --proto '=https' --max-time 15 --retry 3 "$jwks_uri" |
+            jq -ce 'select(.keys | type == "array" and length > 0)')
+          kubectl -n "$DEPLOY_NAMESPACE" create configmap lab5-oidc \
+            --from-literal=OIDC_ISSUER="$issuer" --from-literal=OIDC_AUDIENCE="$AUTH0_AUDIENCE" \
+            --from-literal=OIDC_JWKS="$jwks" --dry-run=client -o yaml |
+            kubectl -n "$DEPLOY_NAMESPACE" apply --server-side -f -
+          jq -n '{
+            apiVersion: "v1", kind: "Secret", metadata: {name: "lab5-oidc-compensation"},
+            type: "Opaque", data: {"client-secret": (env.AUTH0_COMPENSATION_CLIENT_SECRET | @base64)}
+          }' | kubectl -n "$DEPLOY_NAMESPACE" apply --server-side -f -
+
+      - name: Deploy with Helm
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+          INGRESS_CLASS: ${{ vars.INGRESS_CLASS }}
+          INGRESS_TLS_SECRET: ${{ vars.INGRESS_TLS_SECRET }}
+        run: |
+          helm upgrade --install postgres ./k8s/postgres -n "$DEPLOY_NAMESPACE" --wait --timeout 5m
+          for app in cars-service rental-service payment-service gateway; do
+            values=(
+              --set-string "image.tag=$IMAGE_TAG"
+              --set-string "oidcConfigMap=lab5-oidc"
+              --set-string "rolloutRevision=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            )
+            if [[ "$app" != rental-service ]]; then
+              values+=(--set-string "oidcCompensationClientID=$AUTH0_COMPENSATION_CLIENT_ID")
+            fi
+            if [[ "$app" == gateway ]]; then
+              values+=(
+                --set-string "oidcCompensationSecret=lab5-oidc-compensation"
+                --set-string "ingress.host=$INGRESS_HOST"
+                --set-string "ingress.className=$INGRESS_CLASS"
+                --set-string "ingress.tlsSecret=$INGRESS_TLS_SECRET"
+              )
+            fi
+            helm upgrade --install "$app" ./k8s/service -n "$DEPLOY_NAMESPACE" --wait --timeout 3m \
+              -f "./k8s/values/$app.yaml" "${values[@]}"
+          done
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Newman
+        run: npm install --global newman@6
+
+      - name: Run v3 through Ingress
+        timeout-minutes: 8
+        env:
+          AUTH0_CLIENT_ID: ${{ vars.AUTH0_CLIENT_ID || secrets.AUTH0_CLIENT_ID }}
+          AUTH0_CLIENT_SECRET: ${{ secrets.AUTH0_CLIENT_SECRET }}
+          AUTH0_TEST_USERNAME: ${{ secrets.AUTH0_TEST_USERNAME }}
+          AUTH0_TEST_PASSWORD: ${{ secrets.AUTH0_TEST_PASSWORD }}
+        run: |
+          for name in AUTH0_URL AUTH0_CLIENT_ID AUTH0_CLIENT_SECRET AUTH0_TEST_USERNAME AUTH0_TEST_PASSWORD; do
+            test -n "$(printenv "$name")" || { echo "Set $name in GitHub Actions"; exit 1; }
+          done
+          curl --fail --silent --show-error --connect-timeout 5 --max-time 10 \
+            --retry 10 --retry-all-errors --retry-delay 3 "$SERVICE_URL/manage/health"
+          export AUTH0_URL="${AUTH0_URL%/}"
+          environment=$(mktemp "$RUNNER_TEMP/lab5-postman.XXXXXX.json")
+          trap 'rm -f -- "$environment"' EXIT
+          jq '
+            {
+              serviceUrl: env.SERVICE_URL,
+              identityProviderUrl: env.AUTH0_URL,
+              clientId: env.AUTH0_CLIENT_ID,
+              clientSecret: env.AUTH0_CLIENT_SECRET,
+              username: env.AUTH0_TEST_USERNAME,
+              password: env.AUTH0_TEST_PASSWORD
+            } as $runtime |
+            .values |= map(.value = ($runtime[.key] // .value))
+          ' v3/postman/environment.json > "$environment"
+          newman run v3/postman/collection.json -e "$environment" --delay-request 100
+
+      - name: Check grade sheet configuration
+        id: grading
+        env:
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+        run: |
+          if [[ -n "$GOOGLE_API_KEY" ]]; then
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Github auto grader mark
+        if: steps.grading.outputs.enabled == 'true'
         uses: Romanow/google-sheet-autograder-marker@v1.0
+        continue-on-error: true
         with:
-          google_token: ${{secrets.GOOGLE_API_KEY}}
+          google_token: ${{ secrets.GOOGLE_API_KEY }}
           sheet_id: "1xkgjUX6Qmk7rdJG-QPOToav-HWWtthJjnShIKnw3oIY"
           homework_number: 5
           user_column: 'D'
